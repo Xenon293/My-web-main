@@ -61,7 +61,7 @@ SELECT cron.schedule(
   $$
     WITH yesterday_dow AS (
       SELECT EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Manila') - INTERVAL '1 day')::int AS dow,
-             ((now() AT TIME ZONE 'Asia/Manila')::date - 1) AS missed_date
+      ((now() AT TIME ZONE 'Asia/Manila')::date - 1) AS missed_date
     ), missed AS (
       SELECT d.user_id, d.hp_penalty, y.missed_date
       FROM public.dailies d JOIN yesterday_dow y ON y.dow = ANY(d.days_of_week)

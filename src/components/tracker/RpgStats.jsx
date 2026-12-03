@@ -1,6 +1,6 @@
 import { LineIcon } from "../LineIcon";
 
-export function RpgStats({ stats, loading, error, isOwner }) {
+export function RpgStats({ stats, loading, error, isOwner, onBuyPotion, potionBusy = false }) {
   if (loading) {
     return (
       <section className="tracker-stats" aria-label="Character stats" aria-busy="true">
@@ -52,6 +52,7 @@ export function RpgStats({ stats, loading, error, isOwner }) {
 
   const hpPct = stats.hp_max > 0 ? Math.min(100, Math.round((stats.hp / stats.hp_max) * 100)) : 0;
   const xpPct = stats.xp_to_next > 0 ? Math.min(100, Math.round((stats.xp / stats.xp_to_next) * 100)) : 0;
+  const hpColor = hpPct > 60 ? "green" : hpPct > 30 ? "yellow" : "red";
 
   return (
     <section className="tracker-stats" aria-label="Character stats">
@@ -79,8 +80,9 @@ export function RpgStats({ stats, loading, error, isOwner }) {
             <span>{stats.hp} / {stats.hp_max}</span>
           </div>
           <div className="tracker-bar" role="progressbar" aria-valuenow={stats.hp} aria-valuemin={0} aria-valuemax={stats.hp_max} aria-label="Health points">
-            <div className="tracker-bar__fill tracker-bar__fill--hp" style={{ width: `${hpPct}%` }} />
+            <div className={`tracker-bar__fill tracker-bar__fill--hp tracker-bar__fill--hp-${hpColor}`} style={{ width: `${hpPct}%` }} />
           </div>
+          {isOwner && onBuyPotion && <button type="button" className="tracker-btn tracker-btn--sm tracker-potion-btn" onClick={onBuyPotion} disabled={potionBusy || hpPct >= 100} title={hpPct >= 100 ? "HP is already full" : "Buy a potion for 10 Gold"}>Buy potion · 10 Gold</button>}
         </div>
 
         <div className="tracker-bar-group">

@@ -40,6 +40,10 @@ Buddy answers questions about the portfolio and can also help with general educa
 
 ## Deployment
 
+### Tracker database setup
+
+The tracker completion buttons use database functions added by `scripts/tracker-v2-migration.sql`. If completing an assignment or daily reports that it could not finish, open the Supabase Dashboard for this project, go to **SQL Editor**, paste in that migration file, and run it. The app will show a setup-specific message if Supabase reports that a completion function is missing; other database errors are logged in the browser console.
+
 The site is configured for Netlify. Set these values in the Netlify site settings:
 
 - `VITE_SITE_URL` (optional when Netlify’s automatic `URL` value is available)

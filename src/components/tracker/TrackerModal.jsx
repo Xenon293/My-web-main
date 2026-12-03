@@ -26,6 +26,7 @@ export function TrackerModal({
 
   const [daysOfWeek, setDaysOfWeek] = useState([1, 2, 3, 4, 5]);
   const [hpPenalty, setHpPenalty] = useState(10);
+  const [focusTarget, setFocusTarget] = useState("");
 
   const [subject, setSubject] = useState("");
   const [priority, setPriority] = useState("medium");
@@ -58,6 +59,7 @@ export function TrackerModal({
       setDaysOfWeek([1, 2, 3, 4, 5]);
       setXpReward(20);
       setHpPenalty(10);
+      setFocusTarget("");
     } else if (type === "assignment") {
       setPriority("medium");
       setXpReward(50);
@@ -107,6 +109,7 @@ export function TrackerModal({
         days_of_week: daysOfWeek.length ? daysOfWeek : [1, 2, 3, 4, 5],
         xp_reward: Number(xpReward) || 20,
         hp_penalty: Number(hpPenalty) || 10,
+        focus_target_min: focusTarget ? Math.max(1, Number(focusTarget)) : null,
       });
     } else if (type === "assignment") {
       await onCreateAssignment({
@@ -232,6 +235,10 @@ export function TrackerModal({
                   <input type="number" min="1" className="tracker-input" value={hpPenalty} onChange={(e) => setHpPenalty(e.target.value)} />
                 </label>
               </div>
+              <label className="tracker-field">
+                <span>Focus target (min, optional)</span>
+                <input type="number" min="1" className="tracker-input" value={focusTarget} onChange={(e) => setFocusTarget(e.target.value)} placeholder="e.g., 50" />
+              </label>
             </>
           )}
 

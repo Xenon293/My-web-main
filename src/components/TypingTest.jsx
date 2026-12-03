@@ -275,7 +275,7 @@ export function TypingTest() {
   const [mode, setMode] = useState("time"); // 'time' | 'words'
   const [timeConfig, setTimeConfig] = useState(30); // 15 | 30 | 60
   const [wordsConfig, setWordsConfig] = useState(25); // 10 | 25 | 50 | 100
-  const [isMuted, setIsMuted] = useState(false);
+  const [isMuted, setIsMuted] = useState(() => { try { return localStorage.getItem("typing-sound-muted") === "true"; } catch { return false; } });
 
   // Test state
   const [words, setWords] = useState([]);
@@ -550,7 +550,7 @@ export function TypingTest() {
             <button
               type="button"
               className="sound-toggle-btn"
-              onClick={() => setIsMuted(!isMuted)}
+              onClick={() => setIsMuted((muted) => { const next = !muted; try { localStorage.setItem("typing-sound-muted", String(next)); } catch { /* ignore storage errors */ } return next; })}
               aria-label={
                 isMuted
                   ? "Muted — unmute typing sound effects"

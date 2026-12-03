@@ -12,19 +12,6 @@ function todayPHT() {
   return phtDateKey();
 }
 
-/** Compute level/xp after gaining `gained` XP. xp_to_next scales as level*100. */
-function applyXpGain(level, xp, xpToNext, gained) {
-  let lv = level;
-  let pts = xp + gained;
-  let next = xpToNext;
-  while (pts >= next) {
-    pts -= next;
-    lv += 1;
-    next = lv * 100;
-  }
-  return { level: lv, xp: pts, xp_to_next: next };
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Stats
 // ─────────────────────────────────────────────────────────────────────────────
@@ -56,64 +43,9 @@ export async function ensureStats(userId) {
     .upsert({ id: userId }, { onConflict: "id", ignoreDuplicates: true });
 }
 
-/** Add XP (and handle level-up). Pass negative value to deduct XP. */
-async function _addXp(userId, gained) {
-  const current = await getStats(userId);
-  if (!current) return;
-  const next = applyXpGain(current.level, current.xp, current.xp_to_next, gained);
-  await supabase
-    .from("user_stats")
-    .update({ ...next, updated_at: new Date().toISOString() })
-    .eq("id", userId);
-}
-
-/** Add or subtract HP, clamped to [0, hp_max]. */
-async function _addHp(userId, delta) {
-  const current = await getStats(userId);
-  if (!current) return;
-  const hp = Math.max(0, Math.min(current.hp_max, current.hp + delta));
-  await supabase
-    .from("user_stats")
-    .update({ hp, updated_at: new Date().toISOString() })
-    .eq("id", userId);
-}
-
-/** Add gold. */
-async function _addGold(userId, amount) {
-  const current = await getStats(userId);
-  if (!current) return;
-  const gold = Math.max(0, current.gold + amount);
-  await supabase
-    .from("user_stats")
-    .update({ gold, updated_at: new Date().toISOString() })
-    .eq("id", userId);
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Activity log (drives the heatmap)
 // ─────────────────────────────────────────────────────────────────────────────
-
-/** Increment today's activity count by 1 (upsert). */
-async function _incrementActivity(userId) {
-  const date = todayPHT();
-  const { data: existing } = await supabase
-    .from("activity_log")
-    .select("count")
-    .eq("user_id", userId)
-    .eq("date", date)
-    .maybeSingle();
-
-  const newCount = (existing?.count ?? 0) + 1;
-  await supabase
-    .from("activity_log")
-    .upsert({ user_id: userId, date, count: newCount }, { onConflict: "user_id,date" });
-}
-
-async function _recordEvent(userId, { type, xp_delta = 0, hp_delta = 0 }) {
-  if (!supabase) return;
-  const { error } = await supabase.from("tracker_events").insert({ user_id: userId, date: todayPHT(), type, xp_delta, hp_delta });
-  if (error) console.error("recordTrackerEvent:", error.message);
-}
 
 /**
  * Fetch the last 52 weeks of activity for the public heatmap.
@@ -176,28 +108,17 @@ export async function deleteHabit(id) {
  * direction: "positive" → award XP + Gold; "negative" → deduct HP.
  */
 export async function logHabit(userId, habit, direction) {
-  if (!supabase) return;
+  if (!supabase || !userId || !habit) return { ok: false, reason: "unavailable" };
+  const { data, error } = await supabase.rpc("tap_tracker_habit", { p_habit: habit.id, p_dir: direction });
+  if (error) { console.error("logHabit:", error.message); return { ok: false, reason: "update_failed" }; }
+  return data ?? { ok: false, reason: "unavailable" };
+}
 
-  // 1. Record the log entry
-  await supabase.from("habit_logs").insert({
-    user_id: userId,
-    habit_id: habit.id,
-    direction,
-    date: todayPHT(),
-  });
-
-  // 2. Apply RPG stats
-  if (direction === "positive") {
-    await _addXp(userId, habit.xp_reward);
-    await _addGold(userId, habit.gold_drop);
-    await _recordEvent(userId, { type: "habit_completed", xp_delta: habit.xp_reward });
-  } else {
-    await _addHp(userId, -habit.hp_cost);
-    await _recordEvent(userId, { type: "habit_penalty", hp_delta: -habit.hp_cost });
-  }
-
-  // 3. Increment today's heatmap count
-  await _incrementActivity(userId);
+export async function buyTrackerPotion() {
+  if (!supabase) return { ok: false, reason: "unavailable" };
+  const { data, error } = await supabase.rpc("buy_tracker_potion");
+  if (error) { console.error("buyTrackerPotion:", error.message); return { ok: false, reason: "update_failed" }; }
+  return data ?? { ok: false, reason: "unavailable" };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -215,22 +136,55 @@ export async function getDailies(userId) {
   return data ?? [];
 }
 
-export async function createDaily(userId, { title, days_of_week = [1, 2, 3, 4, 5], xp_reward = 20, hp_penalty = 10 }) {
+export async function createDaily(userId, { title, days_of_week = [1, 2, 3, 4, 5], xp_reward = 20, hp_penalty = 10, focus_target_min = null }) {
   if (!supabase) return null;
   const { data, error } = await supabase
     .from("dailies")
-    .insert({ user_id: userId, title, days_of_week, xp_reward, hp_penalty, schema_version: 2 })
+    .insert({ user_id: userId, title, days_of_week, xp_reward, hp_penalty, focus_target_min: focus_target_min || null, schema_version: 2 })
     .select()
     .single();
   if (error) { console.error("createDaily:", error.message); return null; }
   return data;
 }
 
+export async function getOpenFocusSession(userId) {
+  if (!supabase || !userId) return null;
+  const { data, error } = await supabase.from("focus_sessions").select("*").eq("user_id", userId).is("completed_at", null).order("started_at", { ascending: false }).limit(1).maybeSingle();
+  if (error) { console.error("getOpenFocusSession:", error.message); return null; }
+  return data;
+}
+
+export async function startFocusSession(dailyId, minutes) {
+  if (!supabase) return null;
+  const { data, error } = await supabase.rpc("start_focus_session", { p_daily: dailyId || null, p_minutes: minutes });
+  if (error) { console.error("startFocusSession:", error.message); return null; }
+  return data;
+}
+
+export async function completeFocusSession(id) {
+  if (!supabase) return null;
+  const { data, error } = await supabase.rpc("complete_focus_session", { p_id: id });
+  if (error) { console.error("completeFocusSession:", error.message); return null; }
+  return data;
+}
+
+export async function cancelFocusSession(id) {
+  if (!supabase) return null;
+  const { data, error } = await supabase.rpc("cancel_focus_session", { p_id: id });
+  if (error) {
+    console.error("cancelFocusSession:", error.message);
+    const missingFunction = error.code === "PGRST202" || /cancel_focus_session.*(not found|schema cache|does not exist)/i.test(error.message || "");
+    return { ok: false, reason: missingFunction ? "migration_missing" : "update_failed" };
+  }
+  return data;
+}
+
 export async function completeDaily(userId, daily) {
   if (!supabase || daily.completed || !(daily.days_of_week ?? []).includes(phtWeekday())) return false;
   const { data, error } = await supabase.rpc("complete_tracker_daily", { daily_id: daily.id });
-  if (error) { console.error("completeDaily:", error.message); return false; }
-  return Boolean(data?.ok);
+  if (error) { console.error("completeDaily:", error); return { error }; }
+  if (!data?.ok) return { rejected: true };
+  return { ok: true, ...data };
 }
 
 export async function deleteDaily(id) {
@@ -287,10 +241,10 @@ export async function applyOverduePenalties(userId) {
 export async function completeAssignment(userId, assignment) {
   if (!supabase || assignment.completed) return;
   const { data, error } = await supabase.rpc("complete_tracker_assignment", { assignment_id: assignment.id });
-  if (error) { console.error("completeAssignment:", error.message); return null; }
-  if (!data?.ok) return null;
+  if (error) { console.error("completeAssignment:", error); return { error }; }
+  if (!data?.ok) return { rejected: true };
   const { xpGain, late } = getLateXp(assignment);
-  return { xpGain: data.xp_gain ?? xpGain, bonus: Boolean(assignment.due_date && todayPHT() < assignment.due_date), late };
+  return { ok: true, xpGain: data.xp_gain ?? xpGain, bonus: Boolean(assignment.due_date && todayPHT() < assignment.due_date), late };
 }
 
 export async function deleteAssignment(id) {

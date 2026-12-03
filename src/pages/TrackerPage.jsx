@@ -10,6 +10,7 @@ import { TrackerHeatmap } from "../components/tracker/TrackerHeatmap";
 import { TrackerModal } from "../components/tracker/TrackerModal";
 import { TodayPlan } from "../components/tracker/TodayPlan";
 import { WeeklyReview } from "../components/tracker/WeeklyReview";
+import { PomodoroCard } from "../components/tracker/PomodoroCard";
 import { usePhtClock } from "../hooks/usePhtClock";
 import { useAuth } from "../hooks/useAuth";
 import { supabase } from "../lib/supabase";
@@ -39,6 +40,7 @@ import {
   getWeeklyEvents,
   getDismissedReviews,
   dismissWeeklyReview,
+  buyTrackerPotion,
 } from "../services/tracker";
 import { getBestStreak, getWeeklyReview, previousWeekRange } from "../services/trackerLogic";
 
@@ -183,9 +185,10 @@ export default function TrackerPage() {
   const handleLogHabit = async (habit, direction) => {
     if (!userId || busyId) return;
     setBusyId(habit.id);
-    await logHabit(userId, habit, direction);
+    const result = await logHabit(userId, habit, direction);
     await refreshPublic();
     setBusyId(null);
+    if (!result?.ok) { notify("Couldn't log that habit. Please retry."); return; }
     notify(
       direction === "positive"
         ? `Nice! +${habit.xp_reward} XP · +${habit.gold_drop}g`
@@ -210,11 +213,19 @@ export default function TrackerPage() {
     if (!userId || daily.completed || busyId) return;
     setBusyId(daily.id);
     const completed = await completeDaily(userId, daily);
-    if (!completed) { setBusyId(null); notify("Couldn't complete that daily. Check that it is due today and retry."); return; }
+    if (!completed || completed.error || completed.rejected) {
+      setBusyId(null);
+      const message = completed?.error?.message;
+      console.error("Daily completion failed:", completed?.error || "The database did not complete the daily.");
+      notify(message?.includes("complete_tracker_daily")
+        ? "Tracker database setup is out of date. Run scripts/tracker-v3-migration.sql in Supabase."
+        : "Couldn't complete that daily. Check the browser console for the database error, then retry.");
+      return;
+    }
     setDailies((prev) => prev.map((d) => (d.id === daily.id ? { ...d, completed: true } : d)));
     await refreshPublic();
     setBusyId(null);
-    notify(`Checked off! +${daily.xp_reward} XP`);
+    notify(`Checked off! +${completed.xp_gain} XP`);
   };
 
   const handleDeleteDaily = async (id) => {
@@ -234,7 +245,15 @@ export default function TrackerPage() {
     if (!userId || assignment.completed || busyId) return;
     setBusyId(assignment.id);
     const result = await completeAssignment(userId, assignment);
-    if (!result) { setBusyId(null); notify("Couldn't complete that assignment. Please retry."); return; }
+    if (!result || result.error || result.rejected) {
+      setBusyId(null);
+      const message = result?.error?.message;
+      console.error("Assignment completion failed:", result?.error || "The database did not complete the assignment.");
+      notify(message?.includes("complete_tracker_assignment")
+        ? "Tracker database setup is out of date. Run scripts/tracker-v3-migration.sql in Supabase."
+        : "Couldn't complete that assignment. Check the browser console for the database error, then retry.");
+      return;
+    }
     setAssignments((prev) => prev.map((a) => (a.id === assignment.id ? { ...a, completed: true } : a)));
     await refreshPublic();
     setBusyId(null);
@@ -313,10 +332,25 @@ export default function TrackerPage() {
     if (result?.ok) {
       setRewards((items) => items.map((item) => item.id === reward.id ? { ...item, redeemed_count: result.redeemed_count } : item));
       notify(`Treated yourself to "${reward.title}" (-${reward.cost}g)`);
+    } else if (result?.reason === "low_hp") {
+      await refreshPrivate();
+      notify("Your HP is too low for this reward. Restore some HP and try again.");
     } else {
       await refreshPrivate();
       notify("Couldn't redeem that right now");
     }
+  };
+
+  const handleBuyPotion = async () => {
+    if (!userId || busyId) return;
+    setBusyId("potion");
+    const result = await buyTrackerPotion();
+    await refreshPublic();
+    setBusyId(null);
+    if (result?.ok) notify(`Potion used: +${result.healed} HP`);
+    else if (result?.reason === "insufficient_gold") notify("You need 10 Gold to buy a potion.");
+    else if (result?.reason === "full_hp") notify("Your HP is already full.");
+    else notify("Couldn't buy a potion right now.");
   };
 
   return (
@@ -374,12 +408,13 @@ export default function TrackerPage() {
         </div>
       )}
 
-      <RpgStats stats={stats} loading={loadingPublic} error={publicError} isOwner={isOwner} />
+      <RpgStats stats={stats} loading={loadingPublic} error={publicError} isOwner={isOwner} onBuyPotion={handleBuyPotion} potionBusy={busyId === "potion"} />
       <TrackerHeatmap activity={activity} loading={loadingPublic} error={publicError} />
       {isOwner && <WeeklyReview review={weeklyReview} onDismiss={handleDismissReview} />}
 
       {isOwner ? (
         <section className="tracker-workspace" aria-label="Task workspace">
+          <PomodoroCard userId={userId} dailies={dailies} onCompleted={refreshPublic} />
           {loadingPrivate ? (
             <div className="tracker-grid" aria-busy="true" aria-label="Loading workspace">
               <div className="tracker-panel tracker-panel--skeleton">

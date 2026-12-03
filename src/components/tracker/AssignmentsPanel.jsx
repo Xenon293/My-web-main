@@ -21,7 +21,7 @@ export function AssignmentsPanel({ assignments, onComplete, onAdd, onDelete, onT
           return <li className={`tracker-item ${item.completed ? "is-done" : ""} ${overdue ? "is-overdue" : ""} ${!item.completed ? `is-urgency-${urgency.key}` : ""}`} key={item.id}>
             <button type="button" className={`tracker-check-btn ${item.completed ? "is-checked" : ""}`} onClick={() => onComplete(item)} disabled={item.completed || busy} aria-label={item.completed ? `${item.title} completed` : `Complete ${item.title}`}>{item.completed && <LineIcon name="check" size={13} />}</button>
             <div className="tracker-item__body">
-              <div className="tracker-item__title-row"><span className="tracker-item__title">{item.title}</span><span className={`tracker-urgency tracker-urgency--${urgency.key}`}>{urgency.label}</span></div>
+              <div className="tracker-item__title-row"><span className="tracker-item__title">{item.title}</span>{!item.completed && <span className={`tracker-urgency tracker-urgency--${urgency.key}`}>{urgency.label}</span>}</div>
               <span className="tracker-item__meta">{item.subject ? `${item.subject} · ` : ""}{item.due_date || "No due date"} · +{item.xp_reward} XP{overdue && item.penalty_applied ? " · HP penalty applied" : ""}{item.start_time ? ` · ${item.start_time}${item.end_time ? `–${item.end_time}` : ""}` : ""}</span>
               {item.subtasks.length > 0 && <>
                 <span className="tracker-item__meta">Progress {done}/{item.subtasks.length}</span>
