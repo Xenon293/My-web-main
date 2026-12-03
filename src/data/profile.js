@@ -1,23 +1,27 @@
 export const stack = [
   {
-    category: "Frontend",
-    technologies: ["React", "JavaScript", "Vite", "CSS", "Tailwind CSS", "Three.js"],
+    category: "Languages",
+    technologies: ["Python", "C", "JavaScript", "Bash"],
   },
   {
-    category: "Languages",
-    technologies: ["JavaScript", "Python"],
+    category: "Frontend",
+    technologies: ["React", "Vite", "Tailwind CSS", "CSS"],
   },
   {
     category: "Backend & Services",
     technologies: ["Supabase", "Netlify"],
   },
   {
-    category: "AI & Machine Learning",
-    technologies: ["Generative AI", "Gemini API", "Prompt Engineering", "Machine Learning"],
+    category: "AI & APIs",
+    technologies: ["Gemini API", "REST APIs", "LLM Integration"],
+  },
+  {
+    category: "Security & Systems",
+    technologies: ["Linux", "Cisco Packet Tracer", "Wireshark", "Nmap"],
   },
   {
     category: "Tools",
-    technologies: ["Git", "Tkinter"],
+    technologies: ["Git", "GitHub", "VS Code", "VMware"],
   },
 ];
 

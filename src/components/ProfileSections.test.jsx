@@ -8,12 +8,17 @@ test("renders the verified technology stack", () => {
   expect(screen.getByRole("heading", { name: "Tools I build with." })).toBeInTheDocument();
   expect(screen.getByLabelText("Technology stack")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Frontend" })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "AI & Machine Learning" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Languages" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "AI & APIs" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Security & Systems" })).toBeInTheDocument();
   expect(screen.getByText("React")).toBeInTheDocument();
   expect(screen.getByText("Python")).toBeInTheDocument();
-  expect(screen.getByText("Machine Learning")).toBeInTheDocument();
+  expect(screen.getByText("Cisco Packet Tracer")).toBeInTheDocument();
+  expect(screen.getByText("Nmap")).toBeInTheDocument();
+  expect(screen.getByText("Bash")).toBeInTheDocument();
   expect(screen.getByText("Gemini API")).toBeInTheDocument();
-  expect(screen.getByText("Three.js")).toBeInTheDocument();
+  expect(screen.getByText("LLM Integration")).toBeInTheDocument();
+  expect(screen.getByText("VMware")).toBeInTheDocument();
 });
 
 test("renders compact external certification links", () => {
