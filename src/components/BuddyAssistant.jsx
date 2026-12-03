@@ -71,16 +71,20 @@ export function BuddyAssistant() {
     setLoading(true); setContext(false);
     try {
       const response = await fetch("/api/ask-buddy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt }) });
-      const data = await response.json();
-      setAnswer(data.answer || data.error || "No answer returned.");
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || typeof data.answer !== "string" || !data.answer.trim()) {
+        setAnswer(data.error || "Buddy is unavailable right now. Try one of the local questions below.");
+        return;
+      }
+      setAnswer(data.answer);
       const next = promptCount + 1;
       setPromptCount(next);
-      let oldUsage = {};
+      let started = Date.now();
       try {
         const stored = JSON.parse(localStorage.getItem("buddy-prompts") || "{}");
-        oldUsage = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
-      } catch { oldUsage = {}; }
-      localStorage.setItem("buddy-prompts", JSON.stringify({ count: next, started: oldUsage.started || Date.now() }));
+        if (stored?.started && Date.now() - stored.started < 8 * 60 * 60 * 1000) started = stored.started;
+        localStorage.setItem("buddy-prompts", JSON.stringify({ count: next, started }));
+      } catch { /* The server enforces its own request limit if storage is unavailable. */ }
       setQuery("");
     } catch { setAnswer("Buddy is unavailable right now. Try one of the local questions below."); }
     finally { setLoading(false); }

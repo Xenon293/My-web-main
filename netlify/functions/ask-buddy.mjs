@@ -3,6 +3,8 @@ const WINDOW = 8 * 60 * 60 * 1000;
 const LIMIT = 5;
 const MAX_PROMPT_LENGTH = 500;
 const REQUEST_TIMEOUT = 20_000;
+const MODEL = "gemini-3.8-flash";
+const SYSTEM_INSTRUCTION = "You are Buddy, Haniel Molejon's friendly portfolio and educational assistant. For questions about Haniel, his portfolio, projects, skills, learning goals, resources, or internship interests, use only verified information supplied by this portfolio; never invent achievements, qualifications, project outcomes, links, contact details, or personal facts. Clearly say when portfolio information is unavailable. You may also answer general educational questions about mathematics, programming, science, writing, time and dates, and other academic topics using reliable general knowledge. Teach clearly at the user's apparent level, show the important steps for calculations and problem solving, and explain the reasoning instead of giving only a final answer. Keep portfolio answers concise and educational answers as brief as possible without omitting necessary steps. Format answers as standard Markdown. For mathematics, use valid LaTeX with $...$ for inline expressions and $$...$$ for display equations. Use aligned, cases, matrix, or other KaTeX-supported environments inside display equations when helpful. Never use \\(...\\), \\[...\\], raw HTML, HTML entities, Unicode-art approximations, or unmatched math delimiters. Write literal currency and percentages as ordinary prose so they are not mistaken for equations. Distinguish general knowledge from verified portfolio facts. Never claim access to private data, exact location, cookies, passwords, browsing history, device files, or live information you cannot verify. Do not claim to be Haniel or speak on his behalf. Do not request sensitive personal information. If uncertain, say so. Do not use emojis.";
 
 function json(body, status = 200) {
   return Response.json(body, {
@@ -46,50 +48,31 @@ export default async (request) => {
     return json({ error: "Gemini is not configured yet. Use the preset questions for now." }, 503);
   record.count += 1;
   attempts.set(ip, record);
-  const headers = {
-    "Content-Type": "application/json",
-    "x-goog-api-key": process.env.GEMINI_API_KEY,
-  };
-  const modelsResponse = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models",
-    { headers: { "x-goog-api-key": process.env.GEMINI_API_KEY }, signal: AbortSignal.timeout(REQUEST_TIMEOUT) },
-  );
-  if (!modelsResponse.ok) {
-    console.error("Gemini models request failed with status", modelsResponse.status);
+  let response;
+  try {
+    response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": process.env.GEMINI_API_KEY,
+        },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
+          contents: [{ role: "user", parts: [{ text: prompt.trim() }] }],
+          generationConfig: {
+            maxOutputTokens: 512,
+            thinkingConfig: { thinkingLevel: "low" },
+          },
+        }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT),
+      },
+    );
+  } catch (error) {
+    console.error("Gemini request failed", error?.name || "network error");
     return json({ error: "Buddy is temporarily unavailable. Try again later." }, 502);
   }
-  const models = (await modelsResponse.json()).models || [];
-  const canGenerate = (item) =>
-    item.supportedGenerationMethods?.includes("generateContent");
-  const model =
-    models.find(
-      (item) => item.name === "models/gemini-3.6-flash" && canGenerate(item),
-    ) ||
-    models.find(
-      (item) => item.name?.includes("gemini-3.6-flash") && canGenerate(item),
-    ) ||
-    models.find((item) => item.name?.includes("flash") && canGenerate(item)) ||
-    models.find(canGenerate);
-  if (!model)
-    return json({ error: "Buddy is temporarily unavailable. Try again later." }, 502);
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/${model.name}:generateContent`,
-    {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        system_instruction: {
-          parts: [
-            {
-              text: "You are Buddy, Haniel Molejon's friendly portfolio and educational assistant. For questions about Haniel, his portfolio, projects, skills, learning goals, resources, or internship interests, use only verified information supplied by this portfolio; never invent achievements, qualifications, project outcomes, links, contact details, or personal facts. Clearly say when portfolio information is unavailable. You may also answer general educational questions about mathematics, programming, science, writing, time and dates, and other academic topics using reliable general knowledge. Teach clearly at the user's apparent level, show the important steps for calculations and problem solving, and explain the reasoning instead of giving only a final answer. Keep portfolio answers concise and educational answers as brief as possible without omitting necessary steps. Format answers as standard Markdown. For mathematics, use valid LaTeX with $...$ for inline expressions and $$...$$ for display equations. Use aligned, cases, matrix, or other KaTeX-supported environments inside display equations when helpful. Never use \\(...\\), \\[...\\], raw HTML, HTML entities, Unicode-art approximations, or unmatched math delimiters. Write literal currency and percentages as ordinary prose so they are not mistaken for equations. Distinguish general knowledge from verified portfolio facts. Never claim access to private data, exact location, cookies, passwords, browsing history, device files, or live information you cannot verify. Do not claim to be Haniel or speak on his behalf. Do not request sensitive personal information. If uncertain, say so. Do not use emojis.",
-            },
-          ],
-        },
-        contents: [{ role: "user", parts: [{ text: prompt.trim() }] }],
-      }),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT),
-    },
-  );
   if (!response.ok) {
     console.error("Gemini request failed with status", response.status);
     const message =
@@ -100,15 +83,20 @@ export default async (request) => {
           : "Buddy is temporarily unavailable. Try again later.";
     return json({ error: message }, 502);
   }
-  const data = await response.json();
-  return json({
-    answer:
-      data.candidates?.[0]?.content?.parts?.[0]?.text ||
-      "Buddy could not think of an answer.",
-  });
+  const data = await response.json().catch(() => null);
+  const answer = data?.candidates?.[0]?.content?.parts
+    ?.map((part) => part.text)
+    .filter((part) => typeof part === "string" && part.trim())
+    .join("\n")
+    .trim();
+  if (!answer) {
+    console.error("Gemini returned no text", data?.candidates?.[0]?.finishReason || "no candidate");
+    return json({ error: "Buddy could not make an answer for that question. Try rephrasing it." }, 502);
+  }
+  return json({ answer });
 };
 
 export const config = {
   path: "/api/ask-buddy",
-  rateLimit: { windowLimit: 20, windowSize: 60, aggregateBy: ["ip"] },
+  rateLimit: { windowLimit: 5, windowSize: 180, aggregateBy: ["ip"] },
 };
