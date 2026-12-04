@@ -46,4 +46,21 @@ describe("ask-buddy security boundary", () => {
     expect(await response.json()).toEqual({ error: "Buddy is temporarily unavailable. Try again later." });
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
+
+  test("uses Gemini 3.8 Flash and retries one transient overload", async () => {
+    process.env.GEMINI_API_KEY = "test-key";
+    process.env.URL = "https://example.test";
+    const fetch = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ error: { status: "UNAVAILABLE" } }, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({
+        candidates: [{ content: { parts: [{ text: "Buddy says hello." }, { text: "Here is your answer." }] } }],
+      }));
+
+    const response = await handler(request({ prompt: "hello" }, { origin: "https://example.test" }));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ answer: "Buddy says hello.\nHere is your answer." });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[0][0]).toBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent");
+  });
 });

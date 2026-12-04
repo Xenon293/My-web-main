@@ -9,7 +9,7 @@ vi.mock("./BuddyAnswer", () => ({
 
 beforeEach(() => {
   localStorage.clear();
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ json: async () => ({ answer: "Here is the answer." }) }));
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ answer: "Here is the answer." }) }));
   vi.stubGlobal("matchMedia", () => ({ matches: true, addListener: vi.fn(), removeListener: vi.fn() }));
 });
 

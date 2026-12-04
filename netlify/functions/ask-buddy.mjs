@@ -2,7 +2,9 @@ const attempts = new Map();
 const WINDOW = 8 * 60 * 60 * 1000;
 const LIMIT = 5;
 const MAX_PROMPT_LENGTH = 500;
-const REQUEST_TIMEOUT = 20_000;
+// Netlify synchronous functions allow up to 60 seconds; leave room for the
+// function runtime to return a response before its platform deadline.
+const REQUEST_TIMEOUT = 50_000;
 const MODEL = "gemini-3.8-flash";
 const SYSTEM_INSTRUCTION = "You are Buddy, Haniel Molejon's friendly portfolio and educational assistant. For questions about Haniel, his portfolio, projects, skills, learning goals, resources, or internship interests, use only verified information supplied by this portfolio; never invent achievements, qualifications, project outcomes, links, contact details, or personal facts. Clearly say when portfolio information is unavailable. You may also answer general educational questions about mathematics, programming, science, writing, time and dates, and other academic topics using reliable general knowledge. Teach clearly at the user's apparent level, show the important steps for calculations and problem solving, and explain the reasoning instead of giving only a final answer. Keep portfolio answers concise and educational answers as brief as possible without omitting necessary steps. Format answers as standard Markdown. For mathematics, use valid LaTeX with $...$ for inline expressions and $$...$$ for display equations. Use aligned, cases, matrix, or other KaTeX-supported environments inside display equations when helpful. Never use \\(...\\), \\[...\\], raw HTML, HTML entities, Unicode-art approximations, or unmatched math delimiters. Write literal currency and percentages as ordinary prose so they are not mistaken for equations. Distinguish general knowledge from verified portfolio facts. Never claim access to private data, exact location, cookies, passwords, browsing history, device files, or live information you cannot verify. Do not claim to be Haniel or speak on his behalf. Do not request sensitive personal information. If uncertain, say so. Do not use emojis.";
 
@@ -48,30 +50,39 @@ export default async (request) => {
     return json({ error: "Gemini is not configured yet. Use the preset questions for now." }, 503);
   record.count += 1;
   attempts.set(ip, record);
+  const deadline = Date.now() + REQUEST_TIMEOUT;
   let response;
-  try {
-    response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": process.env.GEMINI_API_KEY,
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
-          contents: [{ role: "user", parts: [{ text: prompt.trim() }] }],
-          generationConfig: {
-            maxOutputTokens: 512,
-            thinkingConfig: { thinkingLevel: "low" },
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": process.env.GEMINI_API_KEY,
           },
-        }),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT),
-      },
-    );
-  } catch (error) {
-    console.error("Gemini request failed", error?.name || "network error");
-    return json({ error: "Buddy is temporarily unavailable. Try again later." }, 502);
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
+            contents: [{ role: "user", parts: [{ text: prompt.trim() }] }],
+            generationConfig: {
+              maxOutputTokens: 512,
+              thinkingConfig: { thinkingLevel: "low" },
+            },
+          }),
+          signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
+        },
+      );
+    } catch (error) {
+      console.error("Gemini request failed", error?.name || "network error");
+      const message = error?.name === "TimeoutError"
+        ? "Gemini took too long to answer. Please try again."
+        : "Buddy is temporarily unavailable. Try again later.";
+      return json({ error: message }, 502);
+    }
+
+    if (response.status !== 503 || attempt === 1) break;
+    await new Promise((resolve) => setTimeout(resolve, 750 + Math.random() * 500));
   }
   if (!response.ok) {
     console.error("Gemini request failed with status", response.status);
@@ -80,6 +91,8 @@ export default async (request) => {
         ? "Buddy is temporarily unavailable."
         : response.status === 429
           ? "Gemini quota is currently exhausted. Try again later."
+          : response.status === 503
+            ? "Gemini is busy right now. Please try again in a moment."
           : "Buddy is temporarily unavailable. Try again later.";
     return json({ error: message }, 502);
   }
