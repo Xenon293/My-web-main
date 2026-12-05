@@ -31,7 +31,13 @@ export function AssignmentsPanel({ assignments, onComplete, onAdd, onDelete, onT
                   <button type="button" className="tracker-delete-btn" aria-label={`Delete subtask ${subtask.title}`} disabled={busy || item.completed} onClick={() => onDeleteSubtask(item, subtask)}>Remove</button>
                 </li>)}</ul>
               </>}
-                  {!item.completed && <form className="tracker-subtask-add" onSubmit={(event) => { event.preventDefault(); const title = (drafts[item.id] || "").trim(); if (title) { onAddSubtask(item, title); setDrafts((current) => ({ ...current, [item.id]: "" })); } }}>
+                  {!item.completed && <form className="tracker-subtask-add" onSubmit={async (event) => {
+                    event.preventDefault();
+                    const title = (drafts[item.id] || "").trim();
+                    if (!title) return;
+                    const saved = await onAddSubtask(item, title);
+                    if (saved) setDrafts((current) => ({ ...current, [item.id]: "" }));
+                  }}>
                     <input aria-label={`New subtask for ${item.title}`} value={drafts[item.id] || ""} onChange={(event) => setDrafts((current) => ({ ...current, [item.id]: event.target.value }))} placeholder="Add a subtask" disabled={busy} />
                     <button type="submit" className="tracker-btn tracker-btn--sm" disabled={busy || !(drafts[item.id] || "").trim()}>Add</button>
                   </form>}

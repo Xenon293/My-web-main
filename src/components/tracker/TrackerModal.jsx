@@ -39,6 +39,7 @@ export function TrackerModal({
   const [endTime, setEndTime] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
   useEffect(() => {
     if (!type) return undefined;
@@ -49,6 +50,7 @@ export function TrackerModal({
     setStartTime("");
     setEndTime("");
     setSubmitting(false);
+    setSubmitError("");
 
     if (type === "habit") {
       setDirection("both");
@@ -94,45 +96,53 @@ export function TrackerModal({
     e.preventDefault();
     if (!title.trim() || submitting) return;
     setSubmitting(true);
+    setSubmitError("");
 
-    if (type === "habit") {
-      await onCreateHabit({
-        title: title.trim(),
-        direction,
-        xp_reward: Number(xpReward) || 10,
-        hp_cost: Number(hpCost) || 5,
-        gold_drop: Number(goldDrop) || 2,
-      });
-    } else if (type === "daily") {
-      await onCreateDaily({
-        title: title.trim(),
-        days_of_week: daysOfWeek.length ? daysOfWeek : [1, 2, 3, 4, 5],
-        xp_reward: Number(xpReward) || 20,
-        hp_penalty: Number(hpPenalty) || 10,
-        focus_target_min: focusTarget ? Math.max(1, Number(focusTarget)) : null,
-      });
-    } else if (type === "assignment") {
-      await onCreateAssignment({
-        title: title.trim(),
-        subject: subject.trim(),
-        priority,
-        due_date: dueDate || null,
-        xp_reward: Number(xpReward) || 50,
-        bonus_xp: Number(bonusXp) || 25,
-        hp_penalty: Number(hpPenalty) || 20,
-        subtasks,
-        start_time: startTime,
-        end_time: endTime,
-      });
-    } else if (type === "reward") {
-      await onCreateReward({
-        title: title.trim(),
-        cost: Math.max(1, Number(cost) || 25),
-      });
+    try {
+      let created = false;
+      if (type === "habit") {
+        created = await onCreateHabit({
+          title: title.trim(),
+          direction,
+          xp_reward: Number(xpReward) || 10,
+          hp_cost: Number(hpCost) || 5,
+          gold_drop: Number(goldDrop) || 2,
+        });
+      } else if (type === "daily") {
+        created = await onCreateDaily({
+          title: title.trim(),
+          days_of_week: daysOfWeek.length ? daysOfWeek : [1, 2, 3, 4, 5],
+          xp_reward: Number(xpReward) || 20,
+          hp_penalty: Number(hpPenalty) || 10,
+          focus_target_min: focusTarget ? Math.max(1, Number(focusTarget)) : null,
+        });
+      } else if (type === "assignment") {
+        created = await onCreateAssignment({
+          title: title.trim(),
+          subject: subject.trim(),
+          priority,
+          due_date: dueDate || null,
+          xp_reward: Number(xpReward) || 50,
+          bonus_xp: Number(bonusXp) || 25,
+          hp_penalty: Number(hpPenalty) || 20,
+          subtasks,
+          start_time: startTime,
+          end_time: endTime,
+        });
+      } else if (type === "reward") {
+        created = await onCreateReward({
+          title: title.trim(),
+          cost: Math.max(1, Number(cost) || 25),
+        });
+      }
+
+      if (created) onClose();
+      else setSubmitError("Couldn't create this item. Please check your connection and try again.");
+    } catch {
+      setSubmitError("Couldn't create this item. Please check your connection and try again.");
+    } finally {
+      setSubmitting(false);
     }
-
-    setSubmitting(false);
-    onClose();
   };
 
   const headings = {
@@ -275,6 +285,14 @@ export function TrackerModal({
                 <span>Due date</span>
                 <input type="date" className="tracker-input" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
               </label>
+              <label className="tracker-field">
+                <span>Priority</span>
+                <select className="tracker-input" value={priority} onChange={(e) => setPriority(e.target.value)}>
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </label>
               <div className="tracker-field-row">
                 <label className="tracker-field">
                   <span>Base XP</span>
@@ -305,6 +323,8 @@ export function TrackerModal({
               />
             </label>
           )}
+
+          {submitError && <p className="tracker-error-banner" role="alert">{submitError}</p>}
 
           <div className="tracker-modal__actions">
             <button type="button" className="tracker-btn" onClick={onClose}>

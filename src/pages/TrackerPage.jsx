@@ -75,6 +75,8 @@ export default function TrackerPage() {
     setToast(message);
   }, []);
 
+  const closeTrackerModal = useCallback(() => setModal(null), []);
+
   useEffect(() => {
     if (!toast) return undefined;
     const timer = window.setTimeout(() => setToast(""), 3200);
@@ -204,9 +206,11 @@ export default function TrackerPage() {
   };
 
   const handleCreateHabit = async (payload) => {
-    if (!userId) return;
+    if (!userId) return false;
     const created = await createHabit(userId, payload);
-    if (created) setHabits((prev) => [...prev, created]);
+    if (!created) return false;
+    setHabits((prev) => [...prev, created]);
+    return true;
   };
 
   const handleCompleteDaily = async (daily) => {
@@ -236,9 +240,11 @@ export default function TrackerPage() {
   };
 
   const handleCreateDaily = async (payload) => {
-    if (!userId) return;
+    if (!userId) return false;
     const created = await createDaily(userId, payload);
-    if (created) setDailies((prev) => [...prev, created]);
+    if (!created) return false;
+    setDailies((prev) => [...prev, created]);
+    return true;
   };
 
   const handleCompleteAssignment = async (assignment) => {
@@ -270,20 +276,27 @@ export default function TrackerPage() {
   };
 
   const handleCreateAssignment = async (payload) => {
-    if (!userId) return;
+    if (!userId) return false;
     const created = await createAssignment(userId, payload);
-    if (created) setAssignments((prev) => [...prev, created]);
+    if (!created) return false;
+    setAssignments((prev) => [...prev, created]);
+    return true;
   };
 
   const saveAssignment = async (assignment, transform) => {
-    if (!userId || busyId) return;
+    if (!userId || busyId) return false;
     setBusyId(assignment.id);
     try {
       const saved = await transform(assignment);
-      if (saved) setAssignments((items) => items.map((item) => item.id === assignment.id ? saved : item));
-      else notify("Couldn't save that change. Please retry.");
+      if (saved) {
+        setAssignments((items) => items.map((item) => item.id === assignment.id ? saved : item));
+        return true;
+      }
+      notify("Couldn't save that change. Please retry.");
+      return false;
     } catch {
       notify("Couldn't save that change. Check your connection and retry.");
+      return false;
     } finally {
       setBusyId(null);
     }
@@ -296,9 +309,11 @@ export default function TrackerPage() {
   const handleTodayComplete = (item, isDaily) => isDaily ? handleCompleteDaily(item) : handleCompleteAssignment(item);
 
   const handleCreateReward = async (payload) => {
-    if (!userId) return;
+    if (!userId) return false;
     const created = await createReward(userId, payload);
-    if (created) setRewards((prev) => [...prev, created]);
+    if (!created) return false;
+    setRewards((prev) => [...prev, created]);
+    return true;
   };
 
   const handleDeleteReward = async (id) => {
@@ -481,7 +496,7 @@ export default function TrackerPage() {
 
       <TrackerModal
         type={modal}
-        onClose={() => setModal(null)}
+        onClose={closeTrackerModal}
         onCreateHabit={handleCreateHabit}
         onCreateDaily={handleCreateDaily}
         onCreateAssignment={handleCreateAssignment}
